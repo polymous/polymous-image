@@ -84,6 +84,9 @@ Delete them anytime from **Settings → Delete demo data only**.
 
 ## Database & admin control (implemented)
 
+> Owner quick reference: **[docs/ADMIN-RESUME.md](docs/ADMIN-RESUME.md)** — accounts,
+> database map, env-var inventory, routines, security rules, recovery & troubleshooting.
+
 SubAlert now has a real database layer backed by **Supabase Postgres**, plus an
 **Admin control center** (`/admin`) where you — the workspace owner/admin — have
 full control:
