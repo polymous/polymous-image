@@ -1,0 +1,12 @@
+{
+  "name": "SubAlert",
+  "short_name": "SubAlert",
+  "description": "Streaming subscription manager with WhatsApp + email expiry reminders",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
