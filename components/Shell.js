@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { getSession, getUser, endSession, loadJSON, KEYS, DEFAULT_SETTINGS } from "@/lib/store";
-import { IconLogo, IconHome, IconUsers, IconSend, IconKey, IconGear } from "./Icons";
+import { IconLogo, IconHome, IconUsers, IconSend, IconKey, IconGear, IconShield } from "./Icons";
 
 const NAV = [
   { href: "/dashboard", label: "Overview", Icon: IconHome },
   { href: "/clients", label: "Clients", Icon: IconUsers },
   { href: "/notify", label: "Notifications", Icon: IconSend },
   { href: "/accounts", label: "My accounts", Icon: IconKey },
+  { href: "/admin", label: "Admin", Icon: IconShield },
   { href: "/settings", label: "Settings", Icon: IconGear },
 ];
 

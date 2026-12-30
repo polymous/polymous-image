@@ -88,3 +88,9 @@ export const IconClock = (props) => (
 export const IconPlay = (props) => (
   <svg {...p(props)} fill="currentColor" stroke="none"><path d="M7 4.8v14.4L19 12Z" /></svg>
 );
+export const IconShield = (props) => (
+  <svg {...p(props)}><path d="M12 3 5 5.6v5.6c0 4.6 3 7.9 7 9.3 4-1.4 7-4.7 7-9.3V5.6Z" /><path d="m9 11.8 2.2 2.2 4-4.2" /></svg>
+);
+export const IconDatabase = (props) => (
+  <svg {...p(props)}><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" /><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></svg>
+);

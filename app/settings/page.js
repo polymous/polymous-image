@@ -2,6 +2,7 @@
 // Settings: business profile, defaults, plan, and data safety tools
 // (export / import / demo cleanup / wipe). Changes save automatically.
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Shell from "@/components/Shell";
 import { IconCheck, IconDownload, IconUpload, IconTrash, IconGear } from "@/components/Icons";
@@ -181,6 +182,16 @@ export default function SettingsPage() {
             <span className="v">This device (demo mode)</span>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 14 }} onClick={logout}>Log out</button>
+        </section>
+
+        {/* ── Database & admin ── */}
+        <section className="card card-pad" aria-label="Database and admin">
+          <h2 className="card-title">Database &amp; admin control</h2>
+          <p className="card-sub" style={{ marginBottom: 14 }}>
+            Connect Supabase for a shared, backed-up database (cron reminders read from it),
+            and manage everything from the Admin center — as workspace owner you keep full control.
+          </p>
+          <Link href="/admin" className="btn btn-primary btn-sm">Open Admin control</Link>
         </section>
 
         {/* ── Data ── */}
