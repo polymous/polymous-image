@@ -35,6 +35,7 @@ without the heavy extras (invite codes, ambassador program, …).
   renewal dates, your cost, profiles sold.
 - **Morning digest view** — the dashboard's "Needs attention today" is your daily list.
 - **Send history** — every WhatsApp/email/click is logged per client.
+- **Admin control center** — database sync/status, integration checklist, all-clients override, danger-zone wipes; database in your own Supabase project (Postgres).
 - **Data safety** — backup/restore (JSON), CSV export, demo-data cleanup, full wipe.
 - **Mobile-first & installable** — bottom-nav app layout on phones, PWA manifest.
 
@@ -81,23 +82,44 @@ Delete them anytime from **Settings → Delete demo data only**.
 > Keys live only on the server (Vercel env vars); the browser only sees booleans
 > via `GET /api/notify/status`. See `.env.example`.
 
-## Going fully automatic (roadmap built into the design)
+## Database & admin control (implemented)
 
-This version is intentionally light: data is stored in the browser
-(`lib/store.js`). To make reminders fire truly automatically every morning —
-even with your phone off — the structure is already prepared:
+SubAlert now has a real database layer backed by **Supabase Postgres**, plus an
+**Admin control center** (`/admin`) where you — the workspace owner/admin — have
+full control:
 
-1. **Database**: create a free Supabase project; the client shape maps 1:1 to a
-   `clients` table (`id uuid, name text, email text, phone text, country text,
-   service text, plan text, price numeric, currency text, start_date date,
-   expiry_date date, notes text, notifications jsonb`). Swap `lib/store.js`
-   for Supabase queries — pages keep the same API.
-2. **Daily cron**: add a Vercel Cron (`vercel.json` → `GET /api/cron/digest`)
-   that loads clients, picks those matching the `settings.auto` triggers
-   (already stored per workspace) and calls the same Resend/Meta endpoints
-   used today in `app/api/notify/*`.
-3. **Real auth & payments**: replace the demo session with Supabase Auth;
-   add the $20/year checkout (MonCash / NatCash / Zelle instructions or Stripe).
+- **Database card**: connection status, workspace counts, one-tap
+  *Sync this device → database* and *Load database → this device*, full-backup export.
+- **System & automation**: live status of every integration (database, Resend email,
+  WhatsApp Cloud API, cron secret) and who would be triggered today.
+- **All-clients admin override**: renew/delete any client instantly.
+- **Danger zone**: delete demo data, clear history, wipe the database, wipe the device.
+- The database sync API is `app/api/store` (server-only, service_role key);
+  the daily digest is `app/api/cron/digest` (Vercel Cron, 12:00 UTC daily =
+  07:00 Port-au-Prince — see `vercel.json`). The cron reads clients/expiry dates
+  from Supabase and sends WhatsApp/email reminders automatically for the trigger
+  days enabled in Notification Center settings. Without email/WhatsApp keys it
+  still runs in preview mode and reports exactly what it would send.
+
+### Connect your database (one-time, ~5 minutes, free)
+
+1. Create a free project at [supabase.com](https://supabase.com) — **you own it**,
+   with full control in its Table Editor at any time.
+2. Supabase → **SQL Editor** → paste [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
+   This creates `workspaces`, `clients` and `accounts` with RLS locked down.
+3. Supabase → **Project Settings → API**: copy the **Project URL** and **service_role key**.
+4. Vercel → `subalert` project → **Settings → Environment Variables** — add
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (and optionally `CRON_SECRET`).
+   **Never paste the service_role key in chat or commit it.**
+5. Redeploy, open **Admin** in SubAlert, tap **Sync this device → database**.
+
+Until then the app runs in local/demo mode (device storage) with identical features;
+the Admin page shows the missing-keys checklist.
+
+### Still to do for true multi-user SaaS (next phase)
+- Supabase Auth per user + Row Level Security policies per workspace (today: single-admin demo)
+- Background auto-sync on every edit (today: explicit Admin sync buttons)
+- In-app payments ($20/year checkout)
 
 ## Project structure
 
@@ -111,6 +133,10 @@ app/
   notify/                 Notification center (queue, templates, history)
   settings/               Business, prices, plan, backup/import/wipe
   api/notify/             email (Resend) · whatsapp (Meta) · status
+  api/store/              database sync (Supabase) for Admin
+  api/cron/digest/        daily automatic reminder digest
+  admin/                  Admin control center (database, system, danger zone)
+supabase/schema.sql       Postgres schema (workspaces/clients/accounts)
 components/               Shell (nav+guard), ClientForm, NotifyButtons, Icons
 lib/
   utils.js                Dates, status, WhatsApp links, templates, CSV
