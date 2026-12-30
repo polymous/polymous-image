@@ -10,7 +10,7 @@ create extension if not exists "pgcrypto";
 -- yours). Settings/templates live here; clients/accounts are real rows so
 -- the daily cron can query expirations efficiently.
 create table if not exists public.workspaces (
-  id          uuid primary key default genrandom_uuid(),
+  id          uuid primary key default gen_random_uuid(),
   name        text not null default 'SubAlert workspace',
   owner_email text,
   settings    jsonb not null default '{}'::jsonb,
