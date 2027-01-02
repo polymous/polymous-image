@@ -112,6 +112,15 @@ browser). Sessions are HttpOnly signed cookies (30 days); the database sync API
 and all send endpoints require login; the cron requires `CRON_SECRET`.
 Full guide + lockout recovery: [docs/ADMIN-RESUME.md](docs/ADMIN-RESUME.md) §3A.
 
+### Roles: superadmin + sellers (sub-admins)
+
+One **superadmin** (you, the platform owner) plus unlimited seller/owner accounts,
+each isolated to their own workspace on the server. Sellers join by single-use,
+expiring invite codes you create in **Admin → Platform** (`/signup?invite=XXXX-XXXX`
+— they set their own password). You can suspend/reactivate/reset/delete any
+account, extend plans, and inspect or fix any workspace; suspended sellers are
+blocked at login and skipped by the cron. Details: docs/ADMIN-RESUME.md §3B.
+
 ### Connect your database (one-time, ~5 minutes, free)
 
 1. Create a free project at [supabase.com](https://supabase.com) — **you own it**,

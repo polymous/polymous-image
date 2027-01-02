@@ -16,6 +16,7 @@ Last updated: **2026-12-30** · Applies to the live production deployment.
 | Code repository | `polymous/polymous-image` on GitHub (optional manual rename to `polymous/polymous-subalert` in Repo → Settings) |
 | Stack | Next.js 14 on Vercel · Supabase Postgres database · Resend email + Meta WhatsApp (ready, keys pending) |
 | Your role | **Owner/Admin** — full control over code, hosting, database and data |
+| Roles | **1 Superadmin (you)** + unlimited seller/owner accounts — each seller has a private workspace |
 
 ## 2. Ownership map — where everything lives
 
@@ -76,6 +77,31 @@ set settings = settings - 'adminAuth', updated_at = now();
 Then open `/login` again and create a new admin password. (This keeps all
 clients; it only resets the login.)
 
+## 3B. Roles — you (Superadmin) + sellers (Sub-admins/Owners)
+
+**Recommendation: do NOT remain the only user.** SubAlert is built to be given to
+subscription sellers while you stay in full control:
+
+| | **Superadmin (you)** | **Owner / sub-admin (each seller)** |
+|---|---|---|
+| Sees | **Everything**: all sellers, all clients, system status | **Only their own** clients, accounts, templates |
+| Can | Invite/suspend/reactivate/delete seller accounts, reset passwords, extend plans, inspect & fix any workspace, wipe own data, change own password | Full daily work in their workspace: clients, renewals, WhatsApp/email sending, templates, own sync |
+| Cannot | — (you are the platform owner) | See other sellers, open Admin Platform, touch the database API of others (server enforces 403) |
+
+**How to give the app to a seller (30 seconds):**
+1. Admin → **Platform → Create invite** (optionally bind it to the seller's email; valid 1–30 days).
+2. Send them the code/link (e.g. on WhatsApp): `…/signup?invite=XXXX-XXXX`
+3. They open it, set **their own password** (you never know it), and land in their
+   private workspace with a 7-day trial. Invite codes are single-use; revoke anytime.
+4. You oversee them in Admin → Platform: user list with client counts, plan dates,
+   suspend/reactivate (blocked at sign-in + skipped by cron), temporary password
+   reset for support, plan extension (+365d button), delete account+workspace,
+   and the **Workspace oversight** browser (renew/delete any of their clients).
+
+Data isolation is enforced **on the server**: every API call resolves the caller's
+workspace from their session; cross-workspace reads/writes return 403. Suspended
+accounts lose access immediately (status re-checked on every request).
+
 ## 4. Database map (Supabase → Table Editor)
 
 | Table | Holds | Key fields |
@@ -83,6 +109,8 @@ clients; it only resets the login.)
 | `workspaces` | Your single workspace | `settings` (business, currency, language, automation switches), `templates` (WhatsApp/email messages) as JSON |
 | `clients` | Every customer | name, email, phone, country, `service` (netflix/disney/prime), plan/profile, price+currency, start/expiry dates, `notifications` JSON history, `is_demo` flag |
 | `accounts` | Accounts **you pay for** | service, label, holder, `renews_on`, your cost, profiles sold |
+| `users` | Login accounts | email, scrypt `pass_hash`, `role` (superadmin/owner), `workspace_id`, `status` (active/suspended) |
+| `invites` | Seller invitations | SHA-256 `code_hash` (never the plain code), optional email binding, expiry, used/revoked |
 
 Rules to know: one workspace per owner in this version; the app auto-creates/finds
 it. **Sync is replace-all** (device copy overwrites database tables) — always sync
@@ -154,8 +182,9 @@ rotate any key you ever pasted anywhere.
    never sent to the browser), HttpOnly signed session cookies, login-gated
    `/api/store` + email/WhatsApp send APIs, rate-limited login attempts, and
    security headers. Cron stays protected by `CRON_SECRET`.
-5. Current limitation: **single-admin** model (one owner account). Before selling
-   to other businesses, add per-user accounts + per-workspace RLS in Supabase.
+5. Multi-user is live (superadmin + owners, §3B) with server-enforced workspace
+   isolation. Future hardening: direct per-user RLS policies if the browser ever
+   talks to Supabase directly (today it never does — server mediates everything).
 6. Session secret rotation: changing `SESSION_SECRET` on Vercel + redeploy logs
    everyone out (safe default if a session is ever suspected compromised).
 5. Demo records are flagged `is_demo` — delete them before real operations
@@ -179,6 +208,7 @@ rotate any key you ever pasted anywhere.
 | Emails not sending | Resend: domain verified? `EMAIL_FROM` matches? Admin System card |
 | WhatsApp auto-send fails | Token expired? Correct Phone ID? Per-client 1-click still works |
 | Data differs between phone/laptop | Sync from the newest device (Admin → Sync), then Load on the other |
+| Seller reports “account suspended” | Admin → Platform → Reactivate (or check status) |
 | **Locked out / forgot admin password** | Recovery in §3A (Supabase SQL Editor) |
 | Supabase project paused | Dashboard → Restore project (free-tier inactivity) |
 | Deployment failed | Vercel → Deployments → view build logs; `main` must stay green |
@@ -202,5 +232,6 @@ instead of performing them (no provider keys yet).
 - **2026-12-30** — SubAlert v1 built & merged (PR #1); Supabase project `subalert`
   created, schema applied, Vercel env connected, Admin center + daily cron live (PR #2).
 - **2026-12-30 (later)** — Site secured with real admin authentication (first-time setup at `/login`, §3A); database/send APIs login-gated; security headers on.
+- **2026-12-30 (later)** — Multi-user platform (§3B): superadmin + seller accounts, invite-only registration, workspace isolation, suspend/reset/extend/delete controls, superadmin oversight.
 - Next phases: Resend + WhatsApp keys → automatic sending · per-user auth/RLS ·
   in-app $20/year payments · auto-sync on every edit.

@@ -26,7 +26,16 @@ export default function AdminPage() {
   const [templates, setTemplates] = useLocalState(KEYS.templates, defaultTemplates());
   const [db, setDb] = useState(null);
   const [meEmail, setMeEmail] = useState("");
+  const [meRole, setMeRole] = useState("");
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
+  const [platformUsers, setPlatformUsers] = useState([]);
+  const [invites, setInvites] = useState([]);
+  const [inviteHint, setInviteHint] = useState("");
+  const [inviteDays, setInviteDays] = useState(7);
+  const [inviteResult, setInviteResult] = useState(null);
+  const [selectedWs, setSelectedWs] = useState("");
+  const [wsClients, setWsClients] = useState([]);
+  const [wsName, setWsName] = useState("");
   const [channels, setChannels] = useState({ email: false, whatsapp: false });
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
@@ -44,7 +53,11 @@ export default function AdminPage() {
   useEffect(() => {
     refreshMeta();
     fetch("/api/notify/status").then((r) => r.json()).then(setChannels).catch(() => {});
-    fetch("/api/auth/me").then((r) => r.json()).then((m) => { if (m.email) setMeEmail(m.email); }).catch(() => {});
+    fetch("/api/auth/me").then((r) => r.json()).then((m) => {
+      if (m.email) setMeEmail(m.email);
+      if (m.role) setMeRole(m.role);
+      if (m.role === "superadmin") loadPlatform();
+    }).catch(() => {});
   }, []);
 
   const dbConnected = Boolean(db?.supabase);
@@ -138,6 +151,71 @@ export default function AdminPage() {
       else say(r.message || "Could not change password.");
     } catch { say("Network error — try again."); }
     setBusy("");
+  };
+
+  // ── Platform (superadmin only) ──────────────────────────────────────
+  const loadPlatform = async () => {
+    try {
+      const [u, i] = await Promise.all([
+        fetch("/api/admin?resource=users").then((r) => r.json()),
+        fetch("/api/admin?resource=invites").then((r) => r.json()),
+      ]);
+      if (u.users) setPlatformUsers(u.users);
+      if (i.invites) setInvites(i.invites);
+    } catch {}
+  };
+  const adminPost = async (body) =>
+    (await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  const createInvite = async () => {
+    setBusy("invite");
+    const r = await adminPost({ action: "createInvite", emailHint: inviteHint.trim() || undefined, days: Number(inviteDays) || 7 });
+    if (r.ok) { setInviteResult(r); say("Invite created — share the code/link with the seller (shown once)."); loadPlatform(); }
+    else say(r.message || "Could not create invite.");
+    setBusy("");
+  };
+  const revokeInvite = async (id) => {
+    if (!confirm("Revoke this invite code?")) return;
+    await adminPost({ action: "revokeInvite", id });
+    loadPlatform();
+  };
+  const setUserStatus = async (u) => {
+    const status = u.status === "active" ? "suspended" : "active";
+    if (!confirm(`${status === "suspended" ? "Suspend" : "Reactivate"} ${u.email}? ${status === "suspended" ? "They will be blocked from signing in immediately." : ""}`)) return;
+    const r = await adminPost({ action: "setUserStatus", userId: u.id, status });
+    if (r.ok) { say(`${u.email} ${status === "suspended" ? "suspended" : "reactivated"}.`); loadPlatform(); }
+    else say(r.message || "Failed.");
+  };
+  const resetUserPassword = async (u) => {
+    const np = prompt(`Set a TEMPORARY password for ${u.email} (10+ characters).\nShare it with them privately — they should change it right after signing in:`);
+    if (!np) return;
+    const r = await adminPost({ action: "resetPassword", userId: u.id, newPassword: np });
+    say(r.ok ? "Temporary password set. Tell the seller privately." : (r.message || "Failed."));
+  };
+  const deletePlatformUser = async (u) => {
+    if (!confirm(`DELETE ${u.email} and their ENTIRE workspace (all clients and accounts)? This cannot be undone.`)) return;
+    const r = await adminPost({ action: "deleteUser", userId: u.id });
+    if (r.ok) { say("User and workspace deleted."); loadPlatform(); }
+    else say(r.message || "Failed.");
+  };
+  const extendPlan = async (u) => {
+    const r = await adminPost({ action: "extendPlan", userId: u.id, days: 365 });
+    if (r.ok) { say(`${u.email}: plan extended 365 days (to ${fmtDate(String(r.endsAt).slice(0, 10))}).`); loadPlatform(); }
+    else say(r.message || "Failed.");
+  };
+  const loadWorkspaceClients = async (wsId) => {
+    setBusy("wsload");
+    try {
+      const r = await (await fetch(`/api/admin?resource=workspace&workspaceId=${wsId}`)).json();
+      setWsClients(r.state?.clients || []);
+      setWsName(r.state?.name || "");
+    } catch { say("Could not load that workspace."); }
+    setBusy("");
+  };
+  const wsClientAction = async (c, op) => {
+    if (op === "delete" && !confirm(`Delete ${c.name} from that workspace?`)) return;
+    const r = await adminPost({ action: "clientAction", workspaceId: selectedWs, clientId: c.id, op });
+    if (r.ok) { say(op === "delete" ? "Client deleted." : "Client renewed (+30 days)."); loadWorkspaceClients(selectedWs); loadPlatform(); }
+    else say(r.message || "Failed.");
   };
 
   const envRow = (label, on, hint) => (
@@ -257,6 +335,118 @@ export default function AdminPage() {
             </div>
           )}
         </section>
+
+        {/* ── Platform (superadmin) ── */}
+        {meRole === "superadmin" && (
+          <>
+            <section className="card card-pad" aria-label="Invite sellers">
+              <h2 className="card-title">Give SubAlert to a seller (invite)</h2>
+              <p className="card-sub">
+                Create an invite code and send it to the subscription seller (e.g. on WhatsApp).
+                They open the link, set their own password, and get their own private workspace —
+                they only ever see their own clients. You keep full oversight below.
+              </p>
+              <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14, alignItems: "flex-end" }}>
+                <div className="field" style={{ flex: "1 1 220px" }}>
+                  <label htmlFor="inv-hint">Seller email (optional — binds the invite to them)</label>
+                  <input id="inv-hint" className="input" value={inviteHint} onChange={(e) => setInviteHint(e.target.value)} placeholder="seller@email.com" />
+                </div>
+                <div className="field" style={{ width: 120 }}>
+                  <label htmlFor="inv-days">Valid days</label>
+                  <input id="inv-days" type="number" min="1" max="30" className="input" value={inviteDays} onChange={(e) => setInviteDays(e.target.value)} />
+                </div>
+                <button type="button" className="btn btn-primary" onClick={createInvite} disabled={busy === "invite"}>{busy === "invite" ? "Creating…" : "Create invite"}</button>
+              </div>
+              {inviteResult && (
+                <div className="banner banner-blue" style={{ marginTop: 14, marginBottom: 0 }}>
+                  <div>
+                    <strong>Invite ready — share this now (shown once):</strong>
+                    <br />Code: <strong>{inviteResult.code}</strong>
+                    <br />Link: {typeof window !== "undefined" ? window.location.origin : ""}/signup?invite={inviteResult.code}
+                    <br /><span className="small">Expires {fmtDate(String(inviteResult.expiresAt).slice(0, 10))}. The seller sets their own password — you never know it.</span>
+                  </div>
+                </div>
+              )}
+              {invites.length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  {invites.slice(0, 8).map((inv) => (
+                    <div className="kv" key={inv.id}>
+                      <span className="k">{inv.emailHint || "Any email"} · expires {fmtDate(String(inv.expiresAt).slice(0, 10))}</span>
+                      <span className="v" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <span className={`status-pill ${inv.status === "active" ? "st-active" : inv.status === "used" ? "st-expiring" : "st-expired"}`}>{inv.status}</span>
+                        {inv.status === "active" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => revokeInvite(inv.id)}>Revoke</button>}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="card" aria-label="Users and workspaces">
+              <div className="card-pad" style={{ paddingBottom: 6 }}>
+                <h2 className="card-title">Sellers &amp; workspaces (your platform)</h2>
+                <p className="card-sub">You are the main superadmin. Suspend, extend, reset passwords, or delete any seller account. Suspended sellers are blocked at sign-in and skipped by the daily cron.</p>
+              </div>
+              {platformUsers.length === 0 ? (
+                <p className="card-sub" style={{ padding: "6px 20px 18px" }}>No users yet.</p>
+              ) : (
+                <div>
+                  {platformUsers.map((u) => (
+                    <div className="hist-row" key={u.id}>
+                      <span className="svc-pill" style={u.role === "superadmin" ? { background: "var(--brand-tint)", color: "var(--brand-dark)" } : { background: "#eef1f6", color: "var(--ink-2)" }}>{u.role === "superadmin" ? "SUPERADMIN (you)" : "Seller"}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{u.email}</strong>
+                        <div className="small">{u.business || u.workspaceName || "—"} · {u.counts?.clients ?? 0} clients · {u.counts?.accounts ?? 0} accounts{u.plan?.endsAt ? ` · plan to ${fmtDate(String(u.plan.endsAt).slice(0, 10))}` : ""}</div>
+                      </div>
+                      <span className={`status-pill ${u.status === "active" ? "st-active" : "st-expired"}`} style={{ marginLeft: "auto" }}>{u.status}</span>
+                      {u.email !== meEmail && (
+                        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => extendPlan(u)}>Extend 365d</button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUserStatus(u)}>{u.status === "active" ? "Suspend" : "Reactivate"}</button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => resetUserPassword(u)}>Reset password</button>
+                          <button type="button" className="icon-btn danger" onClick={() => deletePlatformUser(u)} aria-label={`Delete ${u.email}`} title="Delete user + workspace"><IconTrash size={15} /></button>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="card card-pad" aria-label="Workspace oversight">
+              <h2 className="card-title">Workspace oversight (superadmin)</h2>
+              <p className="card-sub">Look inside any seller's workspace and fix things directly — renewals/deletions here apply to their database immediately. Sellers cannot do this to you or each other.</p>
+              <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14, alignItems: "flex-end" }}>
+                <div className="field" style={{ flex: "1 1 260px" }}>
+                  <label htmlFor="ws-select">Workspace</label>
+                  <select id="ws-select" className="input" value={selectedWs} onChange={(e) => setSelectedWs(e.target.value)}>
+                    <option value="">Select a workspace…</option>
+                    {[...new Map(platformUsers.filter((u) => u.workspaceId).map((u) => [u.workspaceId, u])).values()].map((u) => (
+                      <option key={u.workspaceId} value={u.workspaceId}>{u.business || u.workspaceName || u.workspaceId?.slice(0, 8)} — {u.email}</option>
+                    ))}
+                  </select>
+                </div>
+                <button type="button" className="btn btn-primary" disabled={!selectedWs || busy === "wsload"} onClick={() => loadWorkspaceClients(selectedWs)}>{busy === "wsload" ? "Loading…" : "Load clients"}</button>
+              </div>
+              {wsClients.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <p className="small" style={{ marginBottom: 6 }}>Clients in “{wsName || selectedWs}” ({wsClients.length})</p>
+                  {wsClients.map((c) => (
+                    <div className="hist-row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
+                      <span className="svc-pill" style={{ background: (SERVICES[c.service] || SERVICES.netflix).tint, color: (SERVICES[c.service] || SERVICES.netflix).color }}>{(SERVICES[c.service] || SERVICES.netflix).label}</span>
+                      <strong>{c.name}</strong>
+                      <span className="small">{c.email || "no email"} · {c.phone || "no WhatsApp"} · ends {fmtDate(c.expiryDate)}</span>
+                      <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => wsClientAction(c, "renew")}><IconRenew size={14} /> Renew</button>
+                        <button type="button" className="icon-btn danger" onClick={() => wsClientAction(c, "delete")} aria-label={`Delete ${c.name}`} title="Delete client"><IconTrash size={15} /></button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
 
         {/* ── Admin session ── */}
         <section className="card card-pad" aria-label="Admin session">

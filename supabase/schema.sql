@@ -77,3 +77,38 @@ create policy "service role full access" on public.accounts
 -- (The app auto-creates/finds the first workspace if you skip this.)
 -- insert into public.workspaces (name, owner_email)
 -- values ('My Streaming Shop', 'you@example.com');
+
+-- ── Multi-user (added: superadmin + seller/sub-admin accounts) ──────────
+create table if not exists public.users (
+  id            uuid primary key default gen_random_uuid(),
+  email         text unique not null,
+  pass_hash     text not null,
+  role          text not null check (role in ('superadmin','owner')),
+  workspace_id  uuid references public.workspaces(id) on delete cascade,
+  status        text not null default 'active' check (status in ('active','suspended')),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  last_login_at timestamptz
+);
+create index if not exists users_workspace_idx on public.users (workspace_id);
+
+create table if not exists public.invites (
+  id          uuid primary key default gen_random_uuid(),
+  code_hash   text unique not null,
+  email_hint  text,
+  created_by  uuid references public.users(id) on delete set null,
+  status      text not null default 'active' check (status in ('active','used','revoked')),
+  expires_at  timestamptz not null,
+  used_at     timestamptz,
+  used_by     uuid references public.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.users   enable row level security;
+alter table public.invites enable row level security;
+drop policy if exists "service role full access" on public.users;
+drop policy if exists "service role full access" on public.invites;
+create policy "service role full access" on public.users
+  for all to service_role using (true) with check (true);
+create policy "service role full access" on public.invites
+  for all to service_role using (true) with check (true);

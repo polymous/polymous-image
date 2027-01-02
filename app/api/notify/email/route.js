@@ -1,10 +1,10 @@
 // POST /api/notify/email  { to, subject, text } — sends via Resend when
 // configured (lib/server/notify.js), otherwise mode:"demo" for mailto fallback.
 import { sendEmail } from "@/lib/server/notify";
-import { getSession, unauthorized } from "@/lib/server/auth";
+import { requireUser, unauthorized } from "@/lib/server/auth";
 
 export async function POST(req) {
-  if (!getSession(req)) return unauthorized();
+  if (!(await requireUser(req).catch(() => null))) return unauthorized();
   let body;
   try { body = await req.json(); } catch {
     return Response.json({ ok: false, mode: "error", message: "Invalid JSON body" }, { status: 400 });

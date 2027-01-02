@@ -1,6 +1,7 @@
-// POST /api/auth/login { email, password } → sets HttpOnly session cookie.
+// POST /api/auth/login { email, password } → HttpOnly session cookie.
+// Suspended accounts are rejected (superadmin controls access).
 import { verifyPassword, sessionCookie, rateLimited, passwordConfigured } from "@/lib/server/auth";
-import { getAdminAuth } from "@/lib/server/supabase";
+import { ensureLegacyMigration, getUserByEmail, touchLogin, listUsers } from "@/lib/server/supabase";
 
 export async function POST(req) {
   if (!passwordConfigured()) {
@@ -16,17 +17,22 @@ export async function POST(req) {
   const email = String(body?.email || "").trim().toLowerCase();
   const password = String(body?.password || "");
 
-  const admin = await getAdminAuth().catch(() => null);
-  if (!admin) {
-    return Response.json({ ok: false, setupNeeded: true, message: "No admin account yet — create one on this page first." }, { status: 409 });
-  }
-  const emailOk = admin.email === email;
-  const passOk = emailOk && verifyPassword(password, admin.passHash);
-  if (!passOk) {
+  await ensureLegacyMigration().catch(() => {});
+  const user = await getUserByEmail(email).catch(() => null);
+  if (!user) {
+    const any = await listUsers().catch(() => []);
+    if (!any.length) return Response.json({ ok: false, setupNeeded: true, message: "No admin account yet — create one on this page first." }, { status: 409 });
     return Response.json({ ok: false, message: "Incorrect email or password." }, { status: 401 });
   }
+  if (!verifyPassword(password, user.pass_hash)) {
+    return Response.json({ ok: false, message: "Incorrect email or password." }, { status: 401 });
+  }
+  if (user.status !== "active") {
+    return Response.json({ ok: false, suspended: true, message: "This account is suspended. Contact the platform admin." }, { status: 403 });
+  }
+  await touchLogin(user.id).catch(() => {});
   return Response.json(
-    { ok: true, email },
-    { headers: { "Set-Cookie": sessionCookie(email) } }
+    { ok: true, email: user.email, role: user.role, workspaceId: user.workspace_id },
+    { headers: { "Set-Cookie": sessionCookie(user) } }
   );
 }
