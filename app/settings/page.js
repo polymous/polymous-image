@@ -34,7 +34,8 @@ export default function SettingsPage() {
   const updPrice = (svc, v) =>
     setSettings((s) => ({ ...s, prices: { ...DEFAULT_SETTINGS.prices, ...(s?.prices || {}), [svc]: Number(v) || 0 } }));
 
-  const logout = () => {
+  const logout = async () => {
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
     endSession();
     router.push("/login");
   };

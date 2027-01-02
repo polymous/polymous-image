@@ -12,12 +12,14 @@
 // real auth (see README) before exposing multi-user data.
 
 import { supabaseConfigured, getState, getStateMeta, putState, deleteState } from "@/lib/server/supabase";
+import { getSession, unauthorized } from "@/lib/server/auth";
 
 function flags() {
   return { cronSecret: Boolean(process.env.CRON_SECRET) };
 }
 
 export async function GET(req) {
+  if (!getSession(req)) return unauthorized();
   if (!supabaseConfigured()) {
     return Response.json({ mode: "local", supabase: false, flags: flags(), message: "Database not connected yet (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing). The app is running on device storage." });
   }
@@ -39,6 +41,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
+  if (!getSession(req)) return unauthorized();
   if (!supabaseConfigured()) {
     return Response.json({ mode: "local", supabase: false, flags: flags(), message: "Database not connected yet — nothing was synced." });
   }
@@ -59,7 +62,8 @@ export async function POST(req) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req) {
+  if (!getSession(req)) return unauthorized();
   if (!supabaseConfigured()) {
     return Response.json({ mode: "local", supabase: false, message: "Database not connected — nothing to wipe." });
   }

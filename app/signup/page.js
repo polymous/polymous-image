@@ -1,29 +1,25 @@
 "use client";
-import { useState } from "react";
+// SubAlert is an admin-only workspace: there is no public self-signup.
+// Before the admin account exists this page points to one-time setup;
+// afterwards it simply directs to the admin login.
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startSession } from "@/lib/store";
 import { IconLogo, IconCheck } from "@/components/Icons";
 
 export default function SignupPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ business: "", name: "", email: "", password: "" });
-  const [error, setError] = useState("");
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const [setupNeeded, setSetupNeeded] = useState(false);
 
-  const submit = (e) => {
-    e.preventDefault();
-    if (!form.business.trim()) return setError("Please enter your business name.");
-    if (!form.email.includes("@")) return setError("Please enter a valid email address.");
-    if (form.password.length < 4) return setError("Password must be at least 4 characters.");
-    startSession({
-      name: form.name.trim(),
-      business: form.business.trim(),
-      email: form.email.trim(),
-      trialStart: new Date().toISOString(),
-    });
-    router.push("/dashboard");
-  };
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((me) => {
+        if (me.authed) router.replace("/dashboard");
+        else setSetupNeeded(Boolean(me.setupNeeded));
+      })
+      .catch(() => {});
+  }, [router]);
 
   return (
     <div className="auth-wrap">
@@ -39,33 +35,21 @@ export default function SignupPage() {
 
       <main className="auth-main">
         <div className="auth-card">
-          <h1>Create your account</h1>
-          <p className="sub">Free for 7 days. No credit card, no invite code.</p>
-          <form className="auth-form" onSubmit={submit} noValidate>
-            <div className="field">
-              <label htmlFor="business">Business name *</label>
-              <input id="business" className="input" value={form.business} onChange={(e) => set("business", e.target.value)} placeholder="e.g. My Streaming Shop" required />
-            </div>
-            <div className="field">
-              <label htmlFor="name">Your name</label>
-              <input id="name" className="input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Your full name" autoComplete="name" />
-            </div>
-            <div className="field">
-              <label htmlFor="email">Email *</label>
-              <input id="email" type="email" className="input" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="you@yourshop.com" autoComplete="email" required />
-            </div>
-            <div className="field">
-              <label htmlFor="password">Password *</label>
-              <input id="password" type="password" className="input" value={form.password} onChange={(e) => set("password", e.target.value)} placeholder="At least 4 characters" autoComplete="new-password" required />
-            </div>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <button type="submit" className="btn btn-primary btn-lg btn-block">Start my 7 free days</button>
-          </form>
+          <h1>{setupNeeded ? "Set up your admin account" : "Admin-only workspace"}</h1>
+          <p className="sub">
+            {setupNeeded
+              ? "No admin account exists yet. Create the owner account (email + strong password) to secure this site — it takes 30 seconds and only you will know the password."
+              : "SubAlert workspaces are private to their owner. Public sign-up is disabled to protect your clients and database — sign in with the admin account."}
+          </p>
+          <Link href="/login" className="btn btn-primary btn-lg btn-block">
+            {setupNeeded ? "Create admin account & enter" : "Go to admin sign in"}
+          </Link>
           <div className="demo-note">
-            Demo workspace: we&apos;ll add a few sample clients so you can see expirations
-            and reminders right away — delete them anytime from Settings.
+            Your data lives in your own Supabase database. The admin password is hashed
+            server-side (scrypt) — see <strong>docs/ADMIN-RESUME.md</strong> for access,
+            recovery and security details.
           </div>
-          <p className="auth-foot">Already have an account? <Link href="/login">Log in</Link></p>
+          <p className="auth-foot">Already set up? <Link href="/login">Sign in</Link></p>
         </div>
       </main>
     </div>
