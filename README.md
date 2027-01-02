@@ -104,6 +104,14 @@ full control:
   days enabled in Notification Center settings. Without email/WhatsApp keys it
   still runs in preview mode and reports exactly what it would send.
 
+### Security & admin access
+
+The site is **admin-only**: first visit to `/login` creates the owner account
+(email + strong password, scrypt-hashed in the database — you set it in your own
+browser). Sessions are HttpOnly signed cookies (30 days); the database sync API
+and all send endpoints require login; the cron requires `CRON_SECRET`.
+Full guide + lockout recovery: [docs/ADMIN-RESUME.md](docs/ADMIN-RESUME.md) §3A.
+
 ### Connect your database (one-time, ~5 minutes, free)
 
 1. Create a free project at [supabase.com](https://supabase.com) — **you own it**,

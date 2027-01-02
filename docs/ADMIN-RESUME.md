@@ -41,12 +41,40 @@ Your owner cockpit — sidebar → **Admin**:
 - **System & automation** — live checklist (database / email / WhatsApp / cron secret),
   who would trigger today, cron schedule.
 - **All clients — admin override** — renew or delete any client instantly.
+- **Admin session & password** — who is signed in; change the admin password.
 - **Danger zone** — delete demo data, clear history, wipe database, wipe device.
   *Export a backup before any wipe.*
 
 Everyday pages: **Overview** (morning digest), **Clients** (CRUD/renew/notify),
 **Notifications** (queue, templates EN/Kreyòl, history), **My accounts** (your supplier
 accounts), **Settings** (business, prices, plan, import/export).
+
+## 3A. How to access the site as Admin (step by step)
+
+The site is protected: **one owner/admin account** guards the app, the database
+API (`/api/store`) and all sending endpoints. There is no public sign-up.
+
+**First time only — create the admin account (30 seconds):**
+1. Open **https://subalert-drab.vercel.app/login**
+2. You will see “Create your admin account” (shown only until an admin exists).
+3. Enter your business name, your admin email, and a **strong unique password
+   (10+ characters)** — ideally a passphrase stored in a password manager.
+   Only you ever type this password; it is hashed (scrypt) on the server.
+4. Submit — you are signed in and land on the dashboard. Every device/browser
+   you use later simply signs in with the same email + password.
+
+**Everyday access:** bookmark `/login`; after sign-in your session lasts
+30 days on that device (HttpOnly cookie). **Admin** in the sidebar =
+database sync, system status, password change, danger zone.
+
+**Recovery (locked out / forgot password):** as database owner, clear the
+stored admin record in Supabase → SQL Editor, then redo first-time setup:
+```sql
+update public.workspaces
+set settings = settings - 'adminAuth', updated_at = now();
+```
+Then open `/login` again and create a new admin password. (This keeps all
+clients; it only resets the login.)
 
 ## 4. Database map (Supabase → Table Editor)
 
@@ -70,6 +98,7 @@ Variables are **names only here — values never appear in chat, code or Git.**
 | `SUPABASE_URL` | Database endpoint | No | ✅ Set |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server full database access | **Yes — never share** | ✅ Set (sensitive) |
 | `CRON_SECRET` | Secures the daily cron endpoint | **Yes** | ✅ Set (sensitive) |
+| `SESSION_SECRET` | Signs admin session cookies (server auth) | **Yes** | ✅ Set (sensitive) |
 | `RESEND_API_KEY` + `EMAIL_FROM` | Automatic expiry emails | Yes / No | ⏳ Add when ready (resend.com, free) |
 | `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_ID` | Automatic WhatsApp sending | **Yes** / No | ⏳ Add when ready (Meta Cloud API) |
 | `SUPABASE_WORKSPACE_ID` | Optional workspace pin | No | Optional — unset is fine |
@@ -121,8 +150,14 @@ rotate any key you ever pasted anywhere.
 2. **Never commit** a `.env` file (`.gitignore` already blocks it).
 3. If a key leaks: rotate it immediately (Supabase → API keys / Resend → API keys /
    Meta → revoke token), update the Vercel env var, redeploy.
-4. Current limitation (documented): single-admin demo auth. Before selling to other
-   businesses, add per-user auth + per-workspace RLS and gate `/api/store`.
+4. Admin auth is real: scrypt-hashed password in the database (never plain text,
+   never sent to the browser), HttpOnly signed session cookies, login-gated
+   `/api/store` + email/WhatsApp send APIs, rate-limited login attempts, and
+   security headers. Cron stays protected by `CRON_SECRET`.
+5. Current limitation: **single-admin** model (one owner account). Before selling
+   to other businesses, add per-user accounts + per-workspace RLS in Supabase.
+6. Session secret rotation: changing `SESSION_SECRET` on Vercel + redeploy logs
+   everyone out (safe default if a session is ever suspected compromised).
 5. Demo records are flagged `is_demo` — delete them before real operations
    (Admin → Delete demo data only).
 
@@ -144,6 +179,7 @@ rotate any key you ever pasted anywhere.
 | Emails not sending | Resend: domain verified? `EMAIL_FROM` matches? Admin System card |
 | WhatsApp auto-send fails | Token expired? Correct Phone ID? Per-client 1-click still works |
 | Data differs between phone/laptop | Sync from the newest device (Admin → Sync), then Load on the other |
+| **Locked out / forgot admin password** | Recovery in §3A (Supabase SQL Editor) |
 | Supabase project paused | Dashboard → Restore project (free-tier inactivity) |
 | Deployment failed | Vercel → Deployments → view build logs; `main` must stay green |
 
@@ -165,5 +201,6 @@ instead of performing them (no provider keys yet).
 
 - **2026-12-30** — SubAlert v1 built & merged (PR #1); Supabase project `subalert`
   created, schema applied, Vercel env connected, Admin center + daily cron live (PR #2).
+- **2026-12-30 (later)** — Site secured with real admin authentication (first-time setup at `/login`, §3A); database/send APIs login-gated; security headers on.
 - Next phases: Resend + WhatsApp keys → automatic sending · per-user auth/RLS ·
   in-app $20/year payments · auto-sync on every edit.

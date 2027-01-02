@@ -25,6 +25,8 @@ export default function AdminPage() {
   const [settings, setSettings] = useLocalState(KEYS.settings, DEFAULT_SETTINGS);
   const [templates, setTemplates] = useLocalState(KEYS.templates, defaultTemplates());
   const [db, setDb] = useState(null);
+  const [meEmail, setMeEmail] = useState("");
+  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [channels, setChannels] = useState({ email: false, whatsapp: false });
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
@@ -42,6 +44,7 @@ export default function AdminPage() {
   useEffect(() => {
     refreshMeta();
     fetch("/api/notify/status").then((r) => r.json()).then(setChannels).catch(() => {});
+    fetch("/api/auth/me").then((r) => r.json()).then((m) => { if (m.email) setMeEmail(m.email); }).catch(() => {});
   }, []);
 
   const dbConnected = Boolean(db?.supabase);
@@ -58,7 +61,8 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clients, accounts, settings, templates }),
       })).json();
-      if (r.mode === "local") say("Database not connected yet — see the 4 setup steps on this page, then sync.");
+      if (r.mode === "unauthorized") say("Session expired — please sign in again.");
+      else if (r.mode === "local") say("Database not connected yet — see the 4 setup steps on this page, then sync.");
       else if (r.ok) say(`Synced to database: ${r.counts?.clients ?? clients.length} clients, ${r.counts?.accounts ?? accounts.length} accounts.`);
       else say(r.message || "Sync failed.");
     } catch { say("Sync failed — check your connection and try again."); }
@@ -118,6 +122,22 @@ export default function AdminPage() {
   const exportBackup = () => {
     downloadFile("subalert-admin-backup.json", JSON.stringify({ app: "subalert", exportedAt: new Date().toISOString(), clients, accounts, settings, templates }, null, 2), "application/json");
     say("Full backup downloaded.");
+  };
+
+  const changePassword = async (e) => {
+    e.preventDefault();
+    if (pw.next.length < 10) return say("New password must be at least 10 characters.");
+    if (pw.next !== pw.confirm) return say("New passwords do not match.");
+    setBusy("pw");
+    try {
+      const r = await (await fetch("/api/auth/change-password", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current: pw.current, next: pw.next }),
+      })).json();
+      if (r.ok) { setPw({ current: "", next: "", confirm: "" }); say("Admin password changed."); }
+      else say(r.message || "Could not change password.");
+    } catch { say("Network error — try again."); }
+    setBusy("");
   };
 
   const envRow = (label, on, hint) => (
@@ -236,6 +256,38 @@ export default function AdminPage() {
               })}
             </div>
           )}
+        </section>
+
+        {/* ── Admin session ── */}
+        <section className="card card-pad" aria-label="Admin session">
+          <h2 className="card-title">Admin session &amp; password</h2>
+          <p className="card-sub">You are signed in as</p>
+          <div className="kv" style={{ marginTop: 8 }}>
+            <span className="k">Admin email</span>
+            <span className="v">{meEmail || "—"}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Session</span>
+            <span className="v">HttpOnly cookie · 30 days on this device</span>
+          </div>
+          <form onSubmit={changePassword} className="form-grid" style={{ marginTop: 16, maxWidth: 640 }}>
+            <div className="field">
+              <label htmlFor="pw-current">Current password</label>
+              <input id="pw-current" type="password" className="input" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" required />
+            </div>
+            <div className="field">
+              <label htmlFor="pw-next">New password (10+ chars)</label>
+              <input id="pw-next" type="password" className="input" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" required />
+            </div>
+            <div className="field">
+              <label htmlFor="pw-confirm">Confirm new password</label>
+              <input id="pw-confirm" type="password" className="input" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" required />
+            </div>
+            <div className="field" style={{ justifyContent: "flex-end" }}>
+              <button type="submit" className="btn btn-primary" disabled={busy === "pw"}>{busy === "pw" ? "Changing…" : "Change password"}</button>
+            </div>
+          </form>
+          <p className="hint" style={{ marginTop: 10 }}>Locked out one day? Recovery procedure: docs/ADMIN-RESUME.md → Recovery (Supabase SQL Editor). Never share this password.</p>
         </section>
 
         {/* ── Danger zone ── */}

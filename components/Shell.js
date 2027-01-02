@@ -30,7 +30,14 @@ export default function Shell({ children }) {
     }
     setUser(getUser());
     setSettings((s) => ({ ...s, ...(loadJSON(KEYS.settings, {}) || {}) }));
-    setReady(true);
+    // Server session is the real gate (HttpOnly cookie); local marker is only a hint.
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((me) => {
+        if (!me.authed) { endSession(); router.replace("/login"); return; }
+        setReady(true);
+      })
+      .catch(() => setReady(true));
   }, [router]);
 
   if (!ready) {
@@ -46,7 +53,8 @@ export default function Shell({ children }) {
   const trialStart = user?.trialStart ? new Date(user.trialStart) : new Date();
   const trialDaysLeft = Math.max(0, 7 - Math.floor((Date.now() - trialStart.getTime()) / 86400000));
 
-  const logout = () => {
+  const logout = async () => {
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
     endSession();
     router.push("/");
   };

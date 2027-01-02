@@ -2,8 +2,10 @@
 // Cloud API when configured (lib/server/notify.js), otherwise mode:"link"
 // so the UI falls back to 1-click wa.me sending.
 import { sendWhatsApp } from "@/lib/server/notify";
+import { getSession, unauthorized } from "@/lib/server/auth";
 
 export async function POST(req) {
+  if (!getSession(req)) return unauthorized();
   let body;
   try { body = await req.json(); } catch {
     return Response.json({ ok: false, mode: "error", message: "Invalid JSON body" }, { status: 400 });
